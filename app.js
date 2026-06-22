@@ -10,7 +10,7 @@ const defaultState = {
     job2:{name:"Job 2", customer:"", seconds:0, running:false, saved:[], status:"READY"},
     job3:{name:"Job 3", customer:"", seconds:0, running:false, saved:[], status:"READY"}
   },
-  invoices:[], quotes:[], workorders:[], customers:[], schedule:[], parts:[], notes:[], pins:[], pm:[]
+  invoices:[], quotes:[], workorders:[], customers:[], schedule:[], parts:[], notes:[], pins:[], pm:[], phoneLeads:[]
 };
 let state = JSON.parse(localStorage.getItem("RWD_V41_STATE") || JSON.stringify(defaultState));
 function saveState(){ localStorage.setItem("RWD_V41_STATE", JSON.stringify(state)); }
@@ -34,6 +34,7 @@ const modules = [
   ["camera","📷","Camera / OCR","Scan VIN / part"],
   ["pindrop","📍","Pin Drop","Broken truck location"],
   ["schedule","📅","Schedule","Calendar + jobs"],
+  ["phoneai","☎️","Phone Answering","Calls → schedule"],
   ["customers","👥","Customers","Fleet contacts"],
   ["reports","▥","Reports","Income + labor"],
   ["memory","🧠","Repair Memory","Saved fixes"],
@@ -1408,6 +1409,75 @@ function renderInvoices(){
   $("#previewInv").onclick=buildInvoicePreview;
   $("#saveInvoice").onclick=()=>{state.invoices.push({customer:v("invCustomer"),truck:v("invTruck"),work:v("invWork"),parts:v("invPartsList"),notes:v("invNotes"),total:calc(),date:new Date().toLocaleString()});addTruckHistory("Invoice", `${v("invWork")} - ${money(calc())}`);saveState();toast("Invoice saved")};
 }
+
+
+
+/* ===== PHONE ANSWERING SYSTEM ===== */
+function phoneEnsure(){
+  state.phoneLeads = Array.isArray(state.phoneLeads) ? state.phoneLeads : [];
+  state.schedule = Array.isArray(state.schedule) ? state.schedule : [];
+  state.workorders = Array.isArray(state.workorders) ? state.workorders : [];
+  state.settings = state.settings || {};
+  state.settings.phoneAgent = Object.assign({
+    enabled:false,
+    businessNumber: state.settings.phone || "260-502-6222",
+    greeting:"Rolling Wrench Diesel, this is the scheduling assistant. Are you needing roadside service or a shop appointment?",
+    emergencyRule:"For breakdowns blocking traffic, air brake issues, no-starts, or safety concerns, mark urgent and text/call James immediately.",
+    bookingRule:"Collect name, company, phone, truck/unit/VIN if available, location, complaint, preferred day/time, and whether it is mobile or shop work.",
+    backendUrl:"",
+    twilioNumber:"",
+    notifyNumber: state.settings.phone || "260-502-6222"
+  }, state.settings.phoneAgent || {});
+}
+function parsePhoneLeadText(raw){
+  raw=String(raw||"").trim();
+  const grab=(labels)=>{for(const l of labels){const r=new RegExp(l+"\\s*[:\\-]\\s*([^\\n]+)","i");const m=raw.match(r);if(m)return m[1].trim();}return "";};
+  const urgent=/\b(urgent|roadside|broke down|breakdown|no start|no-start|air leak|brake|tow|stuck|after hours|emergency)\b/i.test(raw);
+  return {
+    id:"CALL-"+Date.now(),
+    date:grab(["date","appointment date"]) || new Date().toISOString().slice(0,10),
+    time:grab(["time","appointment time","preferred time"]),
+    customer:grab(["customer","name","caller","company"]) || "Phone Lead",
+    phone:grab(["phone","callback","call back","number"]),
+    truck:grab(["truck","unit","vin","truck\/vin"]),
+    job:grab(["job","complaint","problem","service","work"]) || raw,
+    location:grab(["location","address","where"]),
+    urgency: urgent ? "Urgent" : "Normal",
+    source:"AI Phone Answering",
+    transcript:raw,
+    status:"New",
+    created:new Date().toLocaleString()
+  };
+}
+function renderPhoneAI(){
+  phoneEnsure();
+  const cfg=state.settings.phoneAgent;
+  const leads=state.phoneLeads||[];
+  $("#screen").innerHTML = `${pageHead("AI Phone Answering","savePhoneAI",false)}
+  <section class="phone-ai-hero">
+    <div><h3>Answering System</h3><p>Inbound calls can be answered by an AI receptionist, turned into phone leads, then pushed into Schedule and Work Orders.</p></div>
+    <div class="phone-ai-status ${cfg.enabled?'on':'off'}">${cfg.enabled?'READY':'SETUP'}</div>
+  </section>
+  <section class="pro-doc-shell form-grid">
+    <div class="two-col"><label>Business Number<input id="phoneBusinessNumber" value="${cfg.businessNumber||''}"></label><label>AI / Twilio Number<input id="phoneTwilioNumber" placeholder="Twilio number" value="${cfg.twilioNumber||''}"></label></div>
+    <label>Backend Webhook URL<input id="phoneBackendUrl" placeholder="https://your-render-app.onrender.com" value="${cfg.backendUrl||''}"></label>
+    <label>Notify Number<input id="phoneNotifyNumber" value="${cfg.notifyNumber||''}"></label>
+    <label>Greeting<textarea id="phoneGreeting">${cfg.greeting||''}</textarea></label>
+    <label>Booking Rules<textarea id="phoneBookingRule">${cfg.bookingRule||''}</textarea></label>
+    <label>Urgent Rules<textarea id="phoneEmergencyRule">${cfg.emergencyRule||''}</textarea></label>
+    <div class="smart-action-row"><button class="action-btn primary" id="togglePhoneAI" type="button">${cfg.enabled?'Disable':'Enable'} Phone Answering</button><button class="action-btn" id="copyPhoneWebhook" type="button">Copy Webhook Path</button></div>
+  </section>
+  <section class="invoice-import-panel"><b>Add Phone Call / Transcript From Here</b><textarea id="phoneLeadPaste" placeholder="Paste call notes/transcript: name, phone, truck, complaint, location, date/time..."></textarea><div class="smart-action-row"><button class="action-btn primary" id="addPhoneLead" type="button">Add Lead</button><button class="action-btn" id="demoPhoneLead" type="button">Demo Fill</button></div><small class="muted">This is the same object the phone backend sends to the app. Use it now until the live phone number is connected.</small></section>
+  <section class="pro-doc-shell"><h3>Call Leads</h3>${leads.map((l,i)=>`<div class="phone-lead-card"><b>${l.urgency==='Urgent'?'🚨 ':''}${l.customer||'Phone Lead'} — ${l.phone||'No phone'}</b><small>${l.created||''}\n${l.truck||''}\n${l.job||''}\n${l.location||''}\n${l.date||''} ${l.time||''}</small><div class="smart-action-row"><button onclick="phoneLeadToSchedule(${i})">Send to Schedule</button><button onclick="phoneLeadToWorkOrder(${i})">Make Work Order</button><button onclick="state.phoneLeads.splice(${i},1);saveState();renderPhoneAI()">Delete</button></div></div>`).join("")||"<p>No phone leads yet.</p>"}</section>`;
+  bindPageTools && bindPageTools();
+  $("#savePhoneAI").onclick=()=>{cfg.businessNumber=phoneBusinessNumber.value;cfg.twilioNumber=phoneTwilioNumber.value;cfg.backendUrl=phoneBackendUrl.value;cfg.notifyNumber=phoneNotifyNumber.value;cfg.greeting=phoneGreeting.value;cfg.bookingRule=phoneBookingRule.value;cfg.emergencyRule=phoneEmergencyRule.value;saveState();toast("Phone answering settings saved");renderPhoneAI();};
+  $("#togglePhoneAI").onclick=()=>{cfg.enabled=!cfg.enabled;saveState();toast(cfg.enabled?"Phone answering marked ready":"Phone answering disabled");renderPhoneAI();};
+  $("#copyPhoneWebhook").onclick=async()=>{const url=(phoneBackendUrl.value||"https://YOUR-BACKEND").replace(/\/$/,"")+"/voice/incoming";try{await navigator.clipboard.writeText(url);toast("Webhook copied");}catch(e){toast(url)}};
+  $("#demoPhoneLead").onclick=()=>{phoneLeadPaste.value="Customer: RWD Test Customer\nPhone: 260-502-6222\nTruck: Unit 12 / VIN unknown\nComplaint: Air leak and brake issue, needs roadside\nLocation: Albion Indiana\nDate: "+new Date().toISOString().slice(0,10)+"\nTime: 08:00\nNotes: Driver wants call back before arrival";};
+  $("#addPhoneLead").onclick=()=>{const lead=parsePhoneLeadText(phoneLeadPaste.value);state.phoneLeads.unshift(lead);saveState();toast("Phone lead added");renderPhoneAI();};
+}
+function phoneLeadToSchedule(i){phoneEnsure();const l=state.phoneLeads[i];if(!l)return;state.schedule.unshift({date:l.date,time:l.time,customer:l.customer,job:l.job,location:l.location,tech:"James",phone:l.phone,truck:l.truck,source:l.source,urgent:l.urgency});l.status="Scheduled";saveState();toast("Sent to Schedule");renderPhoneAI();}
+function phoneLeadToWorkOrder(i){phoneEnsure();const l=state.phoneLeads[i];if(!l)return;state.workorders.unshift({customer:l.customer,truck:l.truck,complaint:l.job,cause:"",correction:"",status:l.urgency==='Urgent'?"Urgent":"Open",location:l.location,phone:l.phone,date:new Date().toLocaleString(),source:l.source});l.status="Work Order";saveState();toast("Work order created");renderPhoneAI();}
 
 function renderWorkOrders(){
   $("#screen").innerHTML = `${pageHead("Work Orders","saveWO")}
@@ -4507,7 +4577,7 @@ function renderRW8Brain(){ document.body.classList.remove("rw-ai-mode"); setRout
 const routes = { ai:renderHome, brain:renderHome,  
   home:renderHome, clock:renderClock, truck:renderTruck,  parts:renderParts, fault:renderFault,
   repairhud:renderRepairHud, quotes:renderQuotes, invoices:renderInvoices, workorders:renderWorkOrders,
-  schedule:renderSchedule, customers:renderCustomers, pindrop:renderPinDrop, camera:renderCamera, reports:renderReports,
+  schedule:renderSchedule, phoneai:renderPhoneAI, customers:renderCustomers, pindrop:renderPinDrop, camera:renderCamera, reports:renderReports,
   memory:renderRepairMemoryLibrary, suppliers:renderSuppliers, pmdue:renderPmDue, settings:renderSettingsSafe, alerts:renderAlerts, workflow:renderWorkflowHub, pmmanager:renderPMManager, inventory:renderInventory, supplierpricing:renderSupplierPricing, notifications:renderNotifications, signin:renderSignInPreview, supabase:renderSupabaseSync, v52:renderV52Dashboard, dashboard:renderBusinessDashboard, aioperator:renderAIOperator, photointel:renderPhotoIntelligence, schedulecommand:renderScheduleCommand, customerportal:renderCustomerPortalHub, sendquotes:renderQuoteSendCenter, sendinvoices:renderInvoiceSendCenter, stability:renderStabilityCenter, externallinks:renderExternalLinksCenter, storageprep:renderStoragePrep, backend:renderBackendCenter, backendsetup:renderBackendSetup, communications:renderCommunicationCenter, templates:renderCommunicationTemplates, fileuploads:renderFileUploadCenter, filehistory:renderFileHistory, vision:renderVisionCenter, memorylibrary:renderRepairMemoryLibrary, cleanup:renderCleanupCenter,   brainsettings:renderBrainSettings, visionsettings:renderVisionSettings, portalhub:renderCustomerPortalHub, techmode:renderTechMode, about:renderAboutLegal, login:renderLogin, account:renderAuthSettings, aiengine:renderAiEngine, realocr:renderRealOCR, filestorage:renderFileStorage, gpsmanager:renderGPSManager, repair:renderRepair, business:renderBusiness
 };
 function render(route=currentRoute()){

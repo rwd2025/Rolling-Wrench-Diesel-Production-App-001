@@ -1,6 +1,6 @@
 {
-  "name": "Rolling Wrench Diesel Production App",
-  "short_name": "RWD Production",
+  "name": "Rolling Wrench Diesel Production + Phone Answering",
+  "short_name": "RWD Phone",
   "start_url": "./?v=production-no-ask-001",
   "display": "standalone",
   "background_color": "#07090d",

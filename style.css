@@ -2103,3 +2103,14 @@ body.rw-ai-mode{
 
 /* Production cut additions */
 .production-banner,.invoice-import-panel{margin:14px 0;padding:16px;border:1px solid rgba(35,255,120,.35);border-radius:18px;background:linear-gradient(135deg,rgba(13,23,18,.94),rgba(8,12,15,.94));box-shadow:0 0 22px rgba(35,255,120,.12);color:#fff;display:grid;gap:8px}.production-banner b,.invoice-import-panel b{color:#71ff9d;font-size:18px}.production-banner span,.invoice-import-panel small{color:#b8c6bd}.invoice-import-panel textarea{min-height:150px;width:100%;resize:vertical}.invoice-import-panel .smart-action-row{display:flex;gap:10px;flex-wrap:wrap}.rw-ai-mode{overflow:auto!important}.rwd-ai-bar.clean-ai-bar{display:none!important}
+
+/* Phone Answering System */
+.phone-ai-hero{display:flex;justify-content:space-between;gap:12px;align-items:center;background:linear-gradient(145deg,#101923,#07100b);border:1px solid rgba(0,255,136,.24);border-radius:22px;padding:16px;margin-bottom:12px;box-shadow:var(--shadow)}
+.phone-ai-hero h3{margin:0 0 6px;color:var(--green)}
+.phone-ai-hero p{margin:0;color:var(--muted);line-height:1.35}
+.phone-ai-status{min-width:92px;text-align:center;border-radius:18px;padding:12px 10px;font-weight:900;letter-spacing:1px;border:1px solid rgba(255,255,255,.18)}
+.phone-ai-status.on{color:#07100b;background:var(--green)}
+.phone-ai-status.off{color:#ffd36b;background:rgba(255,183,3,.12)}
+.phone-lead-card{border:1px solid rgba(104,121,139,.35);background:rgba(255,255,255,.035);border-radius:16px;padding:12px;margin:10px 0}
+.phone-lead-card b{display:block;color:#fff;margin-bottom:6px}
+.phone-lead-card small{display:block;white-space:pre-wrap;color:var(--muted);line-height:1.35}
